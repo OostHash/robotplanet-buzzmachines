@@ -86,6 +86,20 @@ function Get-InstallRelativePath($Row, [string]$MachineType) {
     $entry = $Row.EntryPath.Replace('/', '\').TrimStart('\')
     if ([string]::IsNullOrWhiteSpace($entry)) { return $null }
 
+    # RobotPlanet sometimes prefixes uploaded machine filenames with
+    # "<MachineId>_file_". Keep the original in machine-packages, but give
+    # ReBuzz a clean filename in the generated install package. Utility files
+    # are excluded because they may be dependencies whose filenames matter.
+    if ($MachineType -ne 'Utility') {
+        $machinePrefixPattern = '^' + [regex]::Escape([string]$Row.MachineId) + '_file_(?<cleanName>.+)$'
+        $entryLeaf = Split-Path -Leaf $entry
+        if ($entryLeaf -match $machinePrefixPattern) {
+            $cleanName = $Matches['cleanName']
+            $entryParent = Split-Path -Parent $entry
+            $entry = if ([string]::IsNullOrWhiteSpace($entryParent)) { $cleanName } else { Join-Path $entryParent $cleanName }
+        }
+    }
+
     if ($entry -match '^(?i:Win 95 98 ME)\\') { return $null }
     $legacyArchitecturePath = $false
     if ($entry -match '^(?i:Buzz 32-bit|Buzz 64-bit|x86|x64|32-bit|64-bit)\\(?<rest>.+)$') {
@@ -192,6 +206,30 @@ foreach ($row in $files) {
     })
 }
 
+# One source archive contains both a RobotPlanet-prefixed and a clean-named
+# Oppressor 3 DLL. They have different contents, so preserve both without a
+# destination collision by marking the prefixed copy as an alternate build.
+foreach ($group in ($candidateFiles | Group-Object { $_.RelativePath.ToLowerInvariant() } | Where-Object Count -gt 1)) {
+    $differentHashes = @($group.Group | Select-Object -ExpandProperty SHA256 -Unique)
+    if ($differentHashes.Count -le 1) { continue }
+    $prefixedCopies = @($group.Group | Where-Object {
+        $leaf = Split-Path -Leaf $_.EntryPath
+        $leaf -match ('^' + [regex]::Escape([string]$_.MachineId) + '_file_')
+    })
+    $plainCopies = @($group.Group | Where-Object {
+        $leaf = Split-Path -Leaf $_.EntryPath
+        $leaf -notmatch ('^' + [regex]::Escape([string]$_.MachineId) + '_file_')
+    })
+    if ($prefixedCopies.Count -eq 1 -and $plainCopies.Count -eq 1 -and $prefixedCopies[0].MachineId -eq $plainCopies[0].MachineId) {
+        $alternate = $prefixedCopies[0]
+        $extension = [IO.Path]::GetExtension($alternate.RelativePath)
+        $stem = [IO.Path]::GetFileNameWithoutExtension($alternate.RelativePath)
+        $parent = Split-Path -Parent $alternate.RelativePath
+        $alternateName = "$stem (alternate)$extension"
+        $alternate.RelativePath = if ($parent) { Join-Path $parent $alternateName } else { $alternateName }
+    }
+}
+
 # Avoid overwriting different files with the same destination; identical copies are deduplicated.
 $x86Targets = @{}
 foreach ($candidate in $candidateFiles | Where-Object { $_.Architecture -eq 'x86' -and $_.RelativePath -match '(?i)\.dll$' }) {
@@ -278,6 +316,7 @@ $machineManifest | Export-Csv -LiteralPath (Join-Path $packageRoot 'machines.csv
     '2. Extract the entire ZIP into the ReBuzz installation folder, allowing its folders to merge.'
     '3. Start ReBuzz and let it rescan its machines.'
     ''
+    'RobotPlanet-generated <MachineId>_file_ prefixes are removed from installed machine filenames. Original downloads remain unchanged in the archive. When a prefixed and an already clean DLL from the same package have different contents, the prefixed copy is labeled (alternate) to avoid overwriting either file.'
     'Effects and generators are placed under Gear\Effects or Gear\Generators according to the machine type selected during the package build. Reviewed runtime-type corrections are applied where ReBuzz identifies a different type. Misleading Effects/Generators folders inside source archives do not override the machine type.'
     'Control machines are placed under Gear\Generators. Wave output drivers use the top-level WaveOutput folder when their source package specifies it.'
     'When different packages contained different files with the same destination path, this package keeps the candidate with the highest RobotPlanet DownloadId. Omitted alternatives are listed in package-alternatives.csv.'
