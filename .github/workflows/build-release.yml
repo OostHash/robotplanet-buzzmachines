@@ -73,6 +73,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out tag metadata
+        uses: actions/checkout@v7
+        with:
+          filter: blob:none
+          sparse-checkout: README.md
+          persist-credentials: false
+
       - name: Download build artifacts
         uses: actions/download-artifact@v6
         with:
