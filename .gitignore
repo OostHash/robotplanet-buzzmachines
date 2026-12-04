@@ -1,0 +1,14 @@
+# Generated extraction, reports, and ReBuzz install package
+/staging/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor and temporary files
+.idea/
+.vscode/
+*.tmp
+*.bak
+*.swp
