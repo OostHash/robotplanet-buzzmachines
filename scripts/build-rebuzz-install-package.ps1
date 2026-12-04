@@ -14,8 +14,9 @@ $inventoryPath = Join-Path $stagingRootPath 'file-inventory.csv'
 $extractedRoot = Join-Path $stagingRootPath 'extracted'
 $packageRoot = Join-Path $stagingRootPath 'rebuzz-install-package'
 $zipPath = Join-Path $stagingRootPath 'RobotPlanet-ReBuzz-Machines.zip'
+$placementOverridesPath = Join-Path $scriptRoot '..\catalog\rebuzz-placement-overrides.csv'
 
-foreach ($required in @($inventoryPath, $CatalogPath)) {
+foreach ($required in @($inventoryPath, $CatalogPath, $placementOverridesPath)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Required input not found: $required" }
 }
 if (-not (Test-Path -LiteralPath $extractedRoot -PathType Container)) { throw "Staged files not found: $extractedRoot" }
@@ -41,6 +42,17 @@ foreach ($row in $catalog) {
     if (-not [string]::IsNullOrWhiteSpace($row.MachineType)) {
         $typeByMachine[$row.MachineId] = $row.MachineType
     }
+}
+$placementOverrides = @(Import-Csv -LiteralPath $placementOverridesPath)
+$seenOverrideIds = @{}
+foreach ($override in $placementOverrides) {
+    if ([string]::IsNullOrWhiteSpace($override.MachineId) -or $override.MachineType -notin @('Effect', 'Generator', 'Waveout', 'Utility', 'Control')) {
+        throw "Invalid ReBuzz placement override for MachineId '$($override.MachineId)' with type '$($override.MachineType)'"
+    }
+    if ($seenOverrideIds.ContainsKey($override.MachineId)) { throw "Duplicate ReBuzz placement override for MachineId $($override.MachineId)" }
+    if (-not $typeByMachine.ContainsKey($override.MachineId)) { throw "ReBuzz placement override references unknown MachineId $($override.MachineId)" }
+    $seenOverrideIds[$override.MachineId] = $true
+    $typeByMachine[$override.MachineId] = $override.MachineType
 }
 $files = @(Import-Csv -LiteralPath $inventoryPath)
 $dllFiles = @($files | Where-Object Extension -eq '.dll')
@@ -86,8 +98,19 @@ function Get-InstallRelativePath($Row, [string]$MachineType) {
         $entry = $Matches['rest']
     }
 
+    $gearCategory = switch -Regex ($MachineType) {
+        '^(?i:Effect|Effects)$' { 'Effects'; break }
+        '^(?i:Generator|Generators|Control)$' { 'Generators'; break }
+        '^(?i:Waveout|WaveOut)$' { 'WaveOutput'; break }
+        default { '' }
+    }
+
     if ($Row.Extension -in @('.bmx', '.bmw') -and $entry -notmatch '^(?i:Songs)\\') {
         $target = Join-Path 'Songs' (Split-Path -Leaf $entry)
+    }
+    elseif ($entry -match '^(?i:Gear)\\(?<category>Effects|Generators)\\(?<rest>.+)$') {
+        $folder = if ($gearCategory -in @('Effects', 'Generators')) { $gearCategory } else { $Matches['category'] }
+        $target = Join-Path (Join-Path 'Gear' $folder) $Matches['rest']
     }
     elseif ($entry -match '^(?i:Gear|bin32|bin64|Songs|Tools)\\') {
         $target = $entry
@@ -97,7 +120,8 @@ function Get-InstallRelativePath($Row, [string]$MachineType) {
     }
     elseif ($entry -match '^(?i:Effects|Generators)\\(?<rest>.+)$') {
         $rest = $Matches['rest']
-        $folder = if ($entry -match '^(?i:Effects)\\') { 'Effects' } else { 'Generators' }
+        $sourceFolder = if ($entry -match '^(?i:Effects)\\') { 'Effects' } else { 'Generators' }
+        $folder = if ($gearCategory -in @('Effects', 'Generators')) { $gearCategory } else { $sourceFolder }
         $target = Join-Path (Join-Path 'Gear' $folder) $rest
     }
     elseif ($MachineType -eq 'Utility') {
@@ -106,12 +130,8 @@ function Get-InstallRelativePath($Row, [string]$MachineType) {
         $target = $entry
     }
     else {
-        $folder = switch -Regex ($MachineType) {
-            '^(?i:Effect|Effects)$' { 'Effects'; break }
-            '^(?i:Generator|Generators|Control)$' { 'Generators'; break }
-            '^(?i:Waveout|WaveOut)$' { 'WaveOutput'; break }
-            default { return $null }
-        }
+        $folder = $gearCategory
+        if ([string]::IsNullOrWhiteSpace($folder)) { return $null }
         $target = Join-Path (Join-Path 'Gear' $folder) $entry
     }
 
@@ -131,9 +151,6 @@ foreach ($row in $files) {
         throw "MachineType missing from catalog for MachineId $($row.MachineId)"
     }
     $type = $typeByMachine[$row.MachineId]
-    if (-not [string]::IsNullOrWhiteSpace($row.CategoryHint) -and $row.EntryPath -match '(?i)(?:^|[/\\])(?:Gear[/\\])?(?:Effects|Generators)(?:[/\\]|$)') {
-        $type = $row.CategoryHint
-    }
 
     if ($row.Extension -eq '.dll') {
         if ($row.Architecture -notin @('x86', 'x64')) {
@@ -261,7 +278,8 @@ $machineManifest | Export-Csv -LiteralPath (Join-Path $packageRoot 'machines.csv
     '2. Extract the entire ZIP into the ReBuzz installation folder, allowing its folders to merge.'
     '3. Start ReBuzz and let it rescan its machines.'
     ''
-    'The package follows ReBuzz machine paths where the source package provided them. Other effects and generators are placed under Gear\Effects or Gear\Generators. Control machines are placed under Gear\Generators. Wave output drivers use the top-level WaveOutput folder when their source package specifies it.'
+    'Effects and generators are placed under Gear\Effects or Gear\Generators according to the machine type selected during the package build. Reviewed runtime-type corrections are applied where ReBuzz identifies a different type. Misleading Effects/Generators folders inside source archives do not override the machine type.'
+    'Control machines are placed under Gear\Generators. Wave output drivers use the top-level WaveOutput folder when their source package specifies it.'
     'When different packages contained different files with the same destination path, this package keeps the candidate with the highest RobotPlanet DownloadId. Omitted alternatives are listed in package-alternatives.csv.'
     ''
     'Some older machines may need additional runtimes or may not work with current Windows or ReBuzz. The archive is not a compatibility certification. Check package-manifest.csv for source and checksum details.'

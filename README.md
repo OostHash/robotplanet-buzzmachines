@@ -10,6 +10,7 @@ The repository preserves the original download packages and their source details
 | --- | --- |
 | `machine-packages/` | Original RobotPlanet downloads, kept by machine and download. |
 | `catalog/machines.csv` | Canonical catalog: one row per download, including machine type, source links, recovery status, and SHA-256. |
+| `catalog/rebuzz-placement-overrides.csv` | Reviewed ReBuzz runtime-type corrections used when the catalog's original type is wrong. |
 | `catalog/checksums.sha256` | Checksums for the archived source packages. |
 | `scripts/` | PowerShell scripts to extract and inventory the packages, then build a ReBuzz install ZIP. |
 | `staging/` | Generated files and build output. This folder is ignored by Git. |

@@ -1,0 +1,15 @@
+MachineId,MachineType,Reason
+7437,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+7448,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+7663,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+7679,Generator,ReBuzz MachineDLLCache identified the packaged DLL as a Generator.
+7687,Generator,ReBuzz MachineDLLCache identified the packaged DLL as a Generator.
+7882,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+7903,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+7931,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+8073,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+8079,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+8136,Effect,ReBuzz MachineDLLCache identified the packaged DLL as an Effect.
+8140,Generator,ReBuzz MachineDLLCache identified the packaged DLL as a Generator.
+8181,Generator,ReBuzz MachineDLLCache identified the packaged DLL as a Generator; identical DLL is also listed by MachineId 8185.
+8190,Generator,ReBuzz MachineDLLCache identified the packaged DLL as a Generator.

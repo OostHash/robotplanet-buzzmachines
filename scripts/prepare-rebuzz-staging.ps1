@@ -115,7 +115,16 @@ foreach ($archive in $archives) {
 
     try {
         if ($archive.Extension -ieq '.zip') {
-            $zip = [IO.Compression.ZipFile]::OpenRead($archive.FullName)
+            # RobotPlanet's legacy ZIPs may omit the UTF-8 filename flag and
+            # store names in the DOS/CP437 code page. OpenRead uses the runtime
+            # default, which can turn names such as Argüelles into mojibake.
+            $zipFileStream = [IO.File]::OpenRead($archive.FullName)
+            $zip = [IO.Compression.ZipArchive]::new(
+                $zipFileStream,
+                [IO.Compression.ZipArchiveMode]::Read,
+                $false,
+                [Text.Encoding]::GetEncoding(437)
+            )
             try {
                 foreach ($entry in $zip.Entries) {
                     if ([string]::IsNullOrWhiteSpace($entry.FullName)) { continue }
@@ -143,7 +152,7 @@ foreach ($archive in $archives) {
                     Add-StagedFileRecord $metadata $machineFolder $relativeArchive $target $entry.FullName $entry.Length
                 }
             }
-            finally { $zip.Dispose() }
+            finally { $zip.Dispose(); $zipFileStream.Dispose() }
         }
         elseif ($archive.Extension -ieq '.rar') {
             if ([string]::IsNullOrWhiteSpace($sevenZipPath)) { throw '7-Zip is required to extract RAR machine packages.' }
@@ -240,7 +249,7 @@ $dllCollisions | Export-Csv -LiteralPath (Join-Path $stagingRootPath 'dll-name-c
     ''
     'This directory contains a safe extraction of the original RobotPlanet machine packages. The original ZIP files remain unchanged in `../machine-packages`.'
     ''
-    '`catalog/machines.csv` is the canonical source for machine types and download metadata. Run `scripts/build-rebuzz-install-package.ps1` to build the separate drop-in ZIP. That builder selects the newest archived package per machine and architecture and records filename alternatives in `package-alternatives.csv`.'
+    '`catalog/machines.csv` is the canonical source for machine types and download metadata. The package builder applies reviewed ReBuzz runtime-type corrections from `catalog/rebuzz-placement-overrides.csv`, then selects the newest archived package per machine and architecture. It records filename alternatives in `package-alternatives.csv`.'
     ''
     'Reports:'
     '- `archive-inventory.csv`: source archive, SHA-256, extracted entry count, and extraction status.'
